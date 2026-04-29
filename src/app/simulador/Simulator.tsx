@@ -1,15 +1,27 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { Draw } from "@/lib/types";
 import { ALL_AGENTS, AgentId, runAgents } from "@/lib/agents";
 import { BallRow } from "@/components/Ball";
 import { SourceBadge } from "@/components/SourceBadge";
 import { evenOddCounts, lowHighCounts, sumOf } from "@/lib/stats";
+import { addRecommendation } from "@/lib/storage";
 
 type Game = { id: number; numbers: number[]; agents: AgentId[] };
 
-export function Simulator({ draws, source }: { draws: Draw[]; source: "live" | "fallback" }) {
+export function Simulator({
+  draws,
+  source,
+  latestConcurso,
+}: {
+  draws: Draw[];
+  source: "live" | "fallback";
+  latestConcurso: number;
+}) {
+  const targetConcurso = latestConcurso + 1;
+  const [savedId, setSavedId] = useState<string | null>(null);
   const [enabled, setEnabled] = useState<Set<AgentId>>(
     new Set(ALL_AGENTS.map((a) => a.id)),
   );
@@ -35,6 +47,18 @@ export function Simulator({ draws, source }: { draws: Draw[]; source: "live" | "
     }
     setGames(out);
     setSeed((s) => s + 1);
+    setSavedId(null);
+  }
+
+  function saveRecommendation() {
+    if (!games.length) return;
+    const rec = addRecommendation({
+      targetConcurso,
+      knownLatestAtSave: latestConcurso,
+      agents: enabledList,
+      games: games.map((g) => g.numbers),
+    });
+    setSavedId(rec.id);
   }
 
   const backtest = useMemo(() => {
@@ -112,7 +136,31 @@ export function Simulator({ draws, source }: { draws: Draw[]; source: "live" | "
       {games.length > 0 && (
         <section className="panel p-6 md:p-8">
           <div className="flex items-center justify-between flex-wrap gap-3">
-            <h2 className="text-xl font-semibold">Jogos gerados</h2>
+            <div>
+              <h2 className="text-xl font-semibold">Jogos gerados</h2>
+              <p className="text-xs text-[var(--muted)] mt-1">
+                Mire no concurso <span className="text-[var(--accent)]">{targetConcurso}</span>.
+                Salve para confrontar com o resultado oficial depois — sem precisar apostar.
+              </p>
+            </div>
+            <div className="flex gap-2 items-center">
+              {savedId ? (
+                <>
+                  <span className="chip">
+                    <span className="w-2 h-2 rounded-full bg-[var(--accent)]" />
+                    salvo
+                  </span>
+                  <Link href="/recomendacoes" className="btn">Ver track record</Link>
+                </>
+              ) : (
+                <button onClick={saveRecommendation} className="btn btn-primary">
+                  Salvar recomendação
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="flex items-center justify-between flex-wrap gap-3 mt-3">
+            <h2 className="sr-only">Jogos</h2>
             {backtest && (
               <span className="chip">
                 Backtest no concurso mais recente · melhor:{" "}
